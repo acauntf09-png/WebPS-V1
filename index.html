@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>WebPS</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; touch-action:none; }
+  html,body { height:100%; background:#0a0a0a; color:#fff; font-family:'Segoe UI',Arial,sans-serif; overflow:hidden; }
+
+  /* ===== Mode / game picker shared look ===== */
+  .centerCol { height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px; padding:20px; text-align:center; }
+  .bigChoiceBtn {
+    font-size:1.25rem; padding:22px 36px; border-radius:16px; border:2px solid rgba(255,255,255,0.15);
+    color:#fff; font-weight:bold; min-width:220px;
+    box-shadow:0 8px 20px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.15);
+  }
+  #modePicker .row, #gameSelectScreen .row { display:flex; gap:20px; flex-wrap:wrap; justify-content:center; }
+  #modePicker h1 { font-size:2.5rem; letter-spacing:0.1em; }
+  #pickDisplay, #pickGamepad { background:linear-gradient(145deg,#1b1b1b,#101010); }
+  #pickDisplay:hover, #pickGamepad:hover { border-color:#4ade80; }
+  #selectWebPS { background:radial-gradient(circle at 30% 20%, #2ecc71, #137a3d); }
+  #selectCombat { background:radial-gradient(circle at 30% 20%, #ff5e5e, #8b1a1a); }
+
+  /* ===== DISPLAY mode ===== */
+  #hostScreen { display:none; }
+  #hostCode { font-size:5rem; letter-spacing:1rem; font-weight:bold; color:#4ade80; margin:20px 0; text-shadow:0 0 30px rgba(74,222,128,0.5); }
+  .status { font-size:1.2rem; color:#aaa; margin-top:10px; }
+  .player-status { display:flex; gap:40px; justify-content:center; margin-top:30px; }
+  .player-chip { padding:10px 24px; border-radius:30px; border:2px solid #333; font-weight:bold; transition:all .3s; }
+  .player-chip.connected { border-color:#4ade80; color:#4ade80; box-shadow:0 0 15px rgba(74,222,128,0.3); }
+
+  #gameSelectScreen { display:none; }
+
+  #gameScreen { display:none; width:100%; height:100vh; position:relative; }
+  #scoreboardFootball { display:none; position:absolute; top:16px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.6); padding:10px 30px; border-radius:10px; z-index:10; text-align:center; }
+  #roundLabel { font-size:0.95rem; color:#9ad; margin-bottom:4px; display:block; }
+  #scoreRow { font-size:2rem; font-weight:bold; }
+  canvas { display:block; width:100%; height:100%; background:#1a7a3a; }
+  #goalFlash { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:5rem; font-weight:bold; color:#ffd700; text-shadow:0 0 40px gold; opacity:0; pointer-events:none; transition:opacity .3s; z-index:20; }
+
+  #scoreboardCombat { display:none; position:absolute; top:16px; left:50%; transform:translateX(-50%); gap:24px; z-index:10; width:85%; max-width:720px; justify-content:space-between; }
+  .hpWrap { flex:1; }
+  .hpLabel { font-size:0.9rem; margin-bottom:4px; text-align:center; color:#ddd; }
+  .hpBarOuter { background:rgba(255,255,255,0.15); border-radius:10px; height:22px; overflow:hidden; border:2px solid rgba(255,255,255,0.3); }
+  .hpBarInner { height:100%; background:linear-gradient(90deg,#4ade80,#22c55e); transition:width .2s; }
+
+  #roundBanner {
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px;
+    background:rgba(0,0,0,0.78); z-index:25; opacity:0; pointer-events:none; transition:opacity .3s; text-align:center; padding:20px;
+  }
+  .bannerTitle { font-size:3rem; font-weight:bold; color:#ffd700; text-shadow:0 0 30px rgba(255,215,0,0.5); }
+  .bannerSub { font-size:1.4rem; color:#ddd; }
+  .bannerBtn {
+    margin-top:10px; font-size:1.2rem; padding:16px 36px; border-radius:14px; border:none;
+    background:#4ade80; color:#000; font-weight:bold;
+  }
+
+  #debugDisplay { position:absolute; bottom:5px; left:5px; font-size:0.7rem; color:#888; background:rgba(0,0,0,0.5); padding:4px 8px; border-radius:6px; z-index:15; }
+
+  /* ===== GAMEPAD mode ===== */
+  #joinScreen { display:none; }
+  #joinScreen input { font-size:2rem; text-align:center; letter-spacing:0.5rem; width:80%; max-width:300px; padding:15px; border-radius:12px; border:2px solid #333; background:#111; color:#4ade80; text-transform:uppercase; }
+  #joinScreen button { font-size:1.3rem; padding:15px 40px; border-radius:12px; border:none; background:#4ade80; color:#000; font-weight:bold; }
+  #joinStatus { color:#888; min-height:24px; }
+
+  #waitingScreen { display:none; }
+  #waitingScreen .spin { font-size:2.2rem; animation:spin 1.4s linear infinite; }
+  @keyframes spin { from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+
+  #padScreen { display:none; height:100vh; position:relative; padding-bottom:env(safe-area-inset-bottom); }
+  #roleLabel { position:absolute; top:10px; left:50%; transform:translateX(-50%); color:#888; font-size:0.9rem; z-index:5; }
+  #joystickZone { position:absolute; left:0; top:0; width:50%; height:100%; }
+  #stickBase {
+    position:absolute; width:150px; height:150px; border-radius:50%;
+    background:radial-gradient(circle, rgba(255,255,255,0.10), rgba(255,255,255,0.02));
+    border:2px solid rgba(255,255,255,0.25); box-shadow:inset 0 0 24px rgba(74,222,128,0.15);
+    display:none;
+  }
+  #stickKnob {
+    position:absolute; width:64px; height:64px; border-radius:50%; top:43px; left:43px; pointer-events:none;
+    background:radial-gradient(circle at 35% 30%, #8dffba, #22c55e);
+    box-shadow:0 4px 10px rgba(0,0,0,0.5), 0 0 18px rgba(74,222,128,0.6);
+  }
+  #buttonZone { position:absolute; right:0; top:0; width:50%; height:100%; display:flex; align-items:center; justify-content:center; }
+  .controlsGroup { display:grid; grid-template-columns:repeat(2, minmax(64px, 82px)); grid-template-rows:repeat(2, minmax(64px, 82px)); gap:clamp(8px,2vw,14px); align-items:center; justify-items:center; }
+  #controlsWebPS { margin:0; }
+  .actionBtn { touch-action:none; user-select:none; -webkit-user-select:none; }
+  .actionBtn {
+    width:clamp(66px, 18vw, 82px); height:clamp(66px, 18vw, 82px); border-radius:22px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-size:0.72rem; font-weight:800; color:#fff; line-height:1.25; border:2px solid rgba(255,255,255,0.3);
+    box-shadow:0 5px 12px rgba(0,0,0,0.48), inset 0 1px 2px rgba(255,255,255,0.25);
+    transition:transform .08s, filter .08s; touch-action:none;
+  }
+  .actionBtn .icon { font-size:1.45rem; }
+  #buttonZone { gap:10px; }
+  #controlsWebPS { margin-right:clamp(8px,3vw,24px); }
+  #btnSprint { position:static; transform:none; width:clamp(66px,18vw,82px); height:clamp(66px,18vw,82px); border-radius:22px; font-size:.72rem; flex-direction:column; gap:2px; }
+  .btnRed { background:radial-gradient(circle at 35% 30%, #ff6b6b, #b02a2a); }
+  .btnBlue { background:radial-gradient(circle at 35% 30%, #5dade2, #1f618d); }
+  .btnOrange { background:radial-gradient(circle at 35% 30%, #ffb347, #c0590a); }
+  .bottomBtn {
+    position:absolute; bottom:24px; left:50%; transform:translateX(-50%); width:150px; height:58px; border-radius:30px;
+    background:radial-gradient(circle at 30% 20%, #ffe066, #c99a0e); border:3px solid rgba(255,255,255,0.22);
+    font-weight:bold; display:flex; align-items:center; justify-content:center; gap:6px;
+    box-shadow:0 6px 16px rgba(0,0,0,0.45);
+  }
+  .pressed { transform:scale(0.92); filter:brightness(1.3); }
+  #debugPad { position:absolute; bottom:90px; left:50%; transform:translateX(-50%); font-size:0.72rem; color:#666; white-space:nowrap; }
+</style>
+</head>
+<body>
+
+<!-- ===== Mode picker ===== -->
+<div id="modePicker" class="centerCol">
+  <h1>WebPS</h1>
+  <div class="row">
+    <button id="pickDisplay" class="bigChoiceBtn">🖥️ DISPLAY</button>
+    <button id="pickGamepad" class="bigChoiceBtn">🎮 GAMEPAD</button>
+  </div>
+  <div class="status">Үлкен экранда/ноутбукте DISPLAY, телефонда GAMEPAD таңда</div>
+</div>
+
+<!-- ===== DISPLAY: host code ===== -->
+<div id="hostScreen" class="centerCol">
+  <div class="status">ХОСТ КОДЫ</div>
+  <div id="hostCode">------</div>
+  <div class="status">Телефондарда GAMEPAD режимін ашып, осы кодты енгіз</div>
+  <div class="player-status">
+    <div class="player-chip" id="chip1">Ойыншы 1</div>
+    <div class="player-chip" id="chip2">Ойыншы 2</div>
+  </div>
+</div>
+
+<!-- ===== DISPLAY: game select (both players connected) ===== -->
+<div id="gameSelectScreen" class="centerCol">
+  <h2>Қай ойын ойнайсыз?</h2>
+  <div class="row">
+    <button id="selectWebPS" class="bigChoiceBtn">⚽ WebPS<br><span style="font-weight:400;font-size:0.85rem;">(футбол)</span></button>
+    <button id="selectCombat" class="bigChoiceBtn">🥊 MortalCombat<br><span style="font-weight:400;font-size:0.85rem;">(төбелес)</span></button>
+  </div>
+</div>
+
+<!-- ===== DISPLAY: game itself ===== -->
+<div id="gameScreen">
+  <div id="scoreboardFootball">
+    <span id="roundLabel">1-раунд · 10 голға дейін</span>
+    <div id="scoreRow"><span id="score1">0</span><span style="color:#888"> : </span><span id="score2">0</span></div>
+  </div>
+  <div id="scoreboardCombat">
+    <div class="hpWrap"><div class="hpLabel">Ойыншы 1</div><div class="hpBarOuter"><div class="hpBarInner" id="hp1" style="width:100%"></div></div></div>
+    <div class="hpWrap"><div class="hpLabel">Ойыншы 2</div><div class="hpBarOuter"><div class="hpBarInner" id="hp2" style="width:100%"></div></div></div>
+  </div>
+  <div id="goalFlash">ГОЛ!</div>
+  <div id="roundBanner"></div>
+  <canvas id="field"></canvas>
+  <div id="debugDisplay">p1: - | p2: -</div>
+</div>
+
+<!-- ===== GAMEPAD: join ===== -->
+<div id="joinScreen" class="centerCol">
+  <h2>WebPS GamePad</h2>
+  <input id="codeInput" maxlength="6" placeholder="ХОСТ КОД" autocomplete="off">
+  <button id="joinBtn">ҚОСЫЛУ</button>
+  <div id="joinStatus"></div>
+</div>
+
+<!-- ===== GAMEPAD: waiting for host to pick a game ===== -->
+<div id="waitingScreen" class="centerCol">
+  <div id="waitingRoleLabel" class="status">Ойыншы —</div>
+  <div style="font-size:1.3rem;">Хост ойын таңдап жатыр...</div>
+  <div class="spin">⏳</div>
+</div>
+
+<!-- ===== GAMEPAD: controls ===== -->
+<div id="padScreen">
+  <div id="roleLabel">Ойыншы —</div>
+  <div id="joystickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
+  <div id="buttonZone">
+    <div id="controlsWebPS" class="controlsGroup">
+      <div class="actionBtn btnBlue" id="btnPass"><span class="icon">🎯</span>ПАС</div>
+      <div class="actionBtn btnRed" id="btnShoot"><span class="icon">⚽</span>СОҚ</div>
+      <div class="actionBtn btnOrange" id="btnSprint"><span class="icon">🏃</span>ЖҮГІР</div>
+      <div class="actionBtn" id="btnTackle" style="background:radial-gradient(circle at 35% 30%,#c084fc,#6b21a8)"><span class="icon">🦶</span>ТАРТЫП АЛ</div>
+    </div>
+    <div id="controlsCombat" class="controlsGroup" style="display:none;">
+      <div class="actionBtn btnRed" id="btnPunch"><span class="icon">👊</span>СОҚҚЫ</div>
+      <div class="actionBtn btnOrange" id="btnKick"><span class="icon">🦵</span>ТЕБУ</div>
+    </div>
+  </div>
+  <div id="btnBlock" class="bottomBtn" style="display:none;">🛡 ҚОРҒАНУ</div>
+  <div id="debugPad">dx:0 dy:0</div>
+</div>
+
+<script>
+// ===== Батырмаларды БІРІНШІ болып қосамыз — Supabase жүктелмесе де жұмыс істеуі үшін =====
+document.getElementById("pickDisplay").addEventListener("click", () => startMode("display"));
+document.getElementById("pickGamepad").addEventListener("click", () => startMode("gamepad"));
+
+function startMode(mode) {
+  document.getElementById("modePicker").style.display = "none";
+  if (mode === "display") {
+    document.getElementById("hostScreen").style.display = "flex";
+    initDisplay();
+  } else {
+    document.getElementById("joinScreen").style.display = "flex";
+  }
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"
+        onerror="document.getElementById('joinStatus').textContent='Supabase кітапханасы жүктелмеді — интернетті тексер'; document.querySelectorAll('.status').forEach(function(el){ if (el.parentElement && el.parentElement.id==='hostScreen') el.textContent='Supabase жүктелмеді — интернетті тексер'; });"></script>
+<script>
+// ===== OSYNDA ӨЗІҢНІҢ SUPABASE МӘНДЕРІҢДІ ЖАЗ =====
+const SUPABASE_URL = "https://bsjamolnilnrcdqqpmsi.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_gvzqfdKR_CET-6fGdPcJRw_IgA3q5k1";
+// ===================================================
+
+let supabaseClient = null;
+try {
+  if (window.supabase && typeof window.supabase.createClient === "function") {
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  } else {
+    console.error("Supabase кітапханасы табылмады (window.supabase жоқ)");
+  }
+} catch (err) {
+  console.error("Supabase createClient қатесі:", err);
+}
+
+/* =========================================================
+   =================== DISPLAY MODE ========================
+   ========================================================= */
+function initDisplay() {
+  if (!supabaseClient) {
+    document.getElementById("hostCode").textContent = "ҚАТЕ";
+    document.querySelector("#hostScreen .status").textContent = "Supabase қосылмады — supabase-config мәндерін тексер немесе интернетті тексер";
+    return;
+  }
+  function genCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let s = "";
+    for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+    return s;
+  }
+  const hostCode = genCode();
+  document.getElementById("hostCode").textContent = hostCode;
+
+  const chip1 = document.getElementById("chip1");
+  const chip2 = document.getElementById("chip2");
+  const hostScreen = document.getElementById("hostScreen");
+  const gameSelectScreen = document.getElementById("gameSelectScreen");
+  const gameScreen = document.getElementById("gameScreen");
+
+  let connected = { player1: false, player2: false };
+  let gameSelectShown = false;
+  let chosenGame = null;
+
+  const channel = supabaseClient.channel(`webps-${hostCode}`, { config: { presence: { key: "display" } } });
+  window.returnToGameSelect = function () {
+    chosenGame = null;
+    gameScreen.style.display = "none";
+    document.getElementById("scoreboardFootball").style.display = "none";
+    document.getElementById("scoreboardCombat").style.display = "none";
+    hideRoundBanner();
+    gameSelectScreen.style.display = "flex";
+    input1 = {dx:0,dy:0,shoot:false,pass:false,sprint:false,tackle:false,punch:false,kick:false,block:false};
+    input2 = {dx:0,dy:0,shoot:false,pass:false,sprint:false,tackle:false,punch:false,kick:false,block:false};
+    channel.send({type:"broadcast",event:"gameReset",payload:{}});
+  };
+  let recvCount1 = 0, recvCount2 = 0;
+  const debugEl = document.getElementById("debugDisplay");
+
+  let input1 = { dx: 0, dy: 0, shoot: false, pass: false, sprint: false, tackle: false, punch: false, kick: false, block: false };
+  let input2 = { dx: 0, dy: 0, shoot: false, pass: false, sprint: false, tackle: false, punch: false, kick: false, block: false };
+
+  channel.on("presence", { event: "sync" }, () => {
+    const state = channel.presenceState();
+    const roles = Object.values(state).flat().map((p) => p.role);
+    connected.player1 = roles.includes("player1");
+    connected.player2 = roles.includes("player2");
+    chip1.classList.toggle("connected", connected.player1);
+    chip2.classList.toggle("connected", connected.player2);
+    console.log("[DISPLAY] presence sync, roles:", roles);
+    if (connected.player1 && connected.player2 && !gameSelectShown) {
+      gameSelectShown = true;
+      hostScreen.style.display = "none";
+      gameSelectScreen.style.display = "flex";
+    }
+  });
+
+  channel.on("broadcast", { event: "input" }, ({ payload }) => {
+    const safe = {dx:0,dy:0,shoot:false,pass:false,sprint:false,tackle:false,punch:false,kick:false,block:false,...payload};
+    if (payload.role === "player1") { input1 = safe; recvCount1++; }
+    else if (payload.role === "player2") { input2 = safe; recvCount2++; }
+    if (debugEl) debugEl.textContent = `p1(#${recvCount1}): dx=${(input1.dx||0).toFixed(2)} dy=${(input1.dy||0).toFixed(2)} | p2(#${recvCount2}): dx=${(input2.dx||0).toFixed(2)} dy=${(input2.dy||0).toFixed(2)}`;
+  });
+
+  channel.subscribe((status) => {
+    console.log("[DISPLAY] channel status:", status);
+  });
+
+  document.getElementById("selectWebPS").addEventListener("click", () => chooseGame("webps"));
+  document.getElementById("selectCombat").addEventListener("click", () => chooseGame("mortalcombat"));
+
+  function chooseGame(game) {
+    if (chosenGame) return;
+    chosenGame = game;
+    channel.send({ type: "broadcast", event: "gameSelect", payload: { game } });
+    gameSelectScreen.style.display = "none";
+    gameScreen.style.display = "block";
+    if (game === "webps") {
+      document.getElementById("scoreboardFootball").style.display = "block";
+      startFootball();
+    } else {
+      document.getElementById("scoreboardCombat").style.display = "flex";
+      startCombat();
+    }
+  }
+
+  const canvas = document.getElementById("field");
+  const ctx = canvas.getContext("2d");
+  function resize() {
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    canvas.width = w;
+    canvas.height = h;
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  function fieldBounds() {
+    // Алаң әр экранда көлденең 16:9-ға жуық форматта көрсетіледі.
+    const maxW = Math.max(240, canvas.width - 28);
+    const maxH = Math.max(170, canvas.height - 112);
+    const w = Math.min(maxW, maxH * 1.72);
+    const h = w / 1.72;
+    const left = (canvas.width - w) / 2;
+    const top = (canvas.height - h) / 2 + 8;
+    return { left, right: left + w, top, bottom: top + h, width: w, height: h };
+  }
+
+  function showRoundBanner(html, opts) {
+    opts = opts || {};
+    const el = document.getElementById("roundBanner");
+    el.innerHTML = html;
+    el.style.opacity = 1;
+    el.style.pointerEvents = opts.interactive ? "auto" : "none";
+  }
+  function hideRoundBanner() {
+    const el = document.getElementById("roundBanner");
+    el.style.opacity = 0;
+    el.style.pointerEvents = "none";
+  }
+
+  /* =====================================================
+     ===================== FOOTBALL ======================
+     ===================================================== */
+  function startFootball() {
+    resize();
+    const GOAL_HEIGHT=132, PLAYER_RADIUS=18, BALL_RADIUS=11;
+    const PLAYER_SPEED=205, SPRINT_MULT=1.7, BALL_FRICTION=0.985;
+    const KICK_RANGE=PLAYER_RADIUS+BALL_RADIUS+18;
+    const ROUND_TARGETS=[10,15];
+    let score1=0,score2=0,currentRoundIndex=0,roundWins=[0,0],totalGoals=[0,0];
+    let transitioning=false,matchOver=false;
+    const p1={x:0,y:0,vx:0,vy:0,facing:{x:1,y:0},color:'#3b82f6',sprintStartedAt:null,sprintLockedUntil:0};
+    const p2={x:0,y:0,vx:0,vy:0,facing:{x:-1,y:0},color:'#ef4444',sprintStartedAt:null,sprintLockedUntil:0};
+    const g1={x:0,y:0,color:'#3b82f6',keeper:true,facing:{x:1,y:0}};
+    const g2={x:0,y:0,color:'#ef4444',keeper:true,facing:{x:-1,y:0}};
+    const ball={x:0,y:0,vx:0,vy:0};
+    const shot1={startedAt:null,waitRelease:false},shot2={startedAt:null,waitRelease:false};
+    let lastPass1=false,lastPass2=false,lastTackle1=false,lastTackle2=false;
+
+    function resetPositions(){
+      const b=fieldBounds(),cy=(b.top+b.bottom)/2;
+      p1.x=b.left+b.width*.27;p1.y=cy+b.height*.16;p1.vx=p1.vy=0;p1.facing={x:1,y:0};p1.sprintStartedAt=null;p1.sprintLockedUntil=0;
+      p2.x=b.left+b.width*.73;p2.y=cy-b.height*.16;p2.vx=p2.vy=0;p2.facing={x:-1,y:0};p2.sprintStartedAt=null;p2.sprintLockedUntil=0;
+      g1.x=b.left+18;g1.y=cy;g2.x=b.right-18;g2.y=cy;
+      ball.x=canvas.width/2;ball.y=cy;ball.vx=ball.vy=0;
+      shot1.startedAt=shot2.startedAt=null;shot1.waitRelease=shot2.waitRelease=false;
+    }
+    function updateScoreboard(){
+      document.getElementById('score1').textContent=score1;
+      document.getElementById('score2').textContent=score2;
+      document.getElementById('roundLabel').textContent=`${currentRoundIndex+1}-раунд · ${ROUND_TARGETS[currentRoundIndex]} голға дейін`;
+    }
+    function updatePlayer(p,input,now){
+      let sprinting=false;
+      if(input.sprint && now>=p.sprintLockedUntil){
+        if(p.sprintStartedAt===null)p.sprintStartedAt=now;
+        if(now-p.sprintStartedAt<1500)sprinting=true;
+        else {p.sprintStartedAt=null;p.sprintLockedUntil=now+4000;}
+      } else if(!input.sprint && p.sprintStartedAt!==null){
+        p.sprintStartedAt=null;p.sprintLockedUntil=now+4000;
+      }
+      const speed=PLAYER_SPEED*(sprinting?SPRINT_MULT:1);
+      if(input.dx||input.dy){const len=Math.hypot(input.dx,input.dy)||1,nx=input.dx/len,ny=input.dy/len;p.vx=nx*speed;p.vy=ny*speed;p.facing={x:nx,y:ny};}
+      else {p.vx*=.78;p.vy*=.78;}
+      const b=fieldBounds();p.x=Math.max(b.left+PLAYER_RADIUS,Math.min(b.right-PLAYER_RADIUS,p.x+p.vx/60));p.y=Math.max(b.top+PLAYER_RADIUS,Math.min(b.bottom-PLAYER_RADIUS,p.y+p.vy/60));
+    }
+    function processShot(p,input,state,now){
+      if(!input.shoot){state.waitRelease=false;if(state.startedAt!==null){fireChargedShot(p,state,now);}}
+      else if(!state.waitRelease){
+        if(state.startedAt===null)state.startedAt=now;
+        if(now-state.startedAt>=2000){fireChargedShot(p,state,now);state.waitRelease=true;}
+      }
+    }
+    function fireChargedShot(p,state,now){
+      const held=Math.min(2000,Math.max(0,now-state.startedAt));state.startedAt=null;
+      if(Math.hypot(ball.x-p.x,ball.y-p.y)<=KICK_RANGE){
+        const power=1+4*(held/2000); // 1-5 қуат
+        const speed=360+power*155;
+        const len=Math.hypot(p.facing.x,p.facing.y)||1;
+        ball.vx=p.facing.x/len*speed;ball.vy=p.facing.y/len*speed;
+        ball.x=p.x+p.facing.x/len*(PLAYER_RADIUS+BALL_RADIUS+4);
+        ball.y=p.y+p.facing.y/len*(PLAYER_RADIUS+BALL_RADIUS+4);
+      }
+    }
+    function tryPass(p,input,wasPressed,side){
+      if(!input.pass||wasPressed)return;
+      if(Math.hypot(ball.x-p.x,ball.y-p.y)>KICK_RANGE+10)return;
+      const b=fieldBounds(),dir=side===1?1:-1;
+      // Командалас бот жоқ: пас ойыншы қарап тұрған бағытқа, қарсылас алаңына беріледі.
+      const fx=p.facing?.x||dir,fy=p.facing?.y||0;
+      const dx=fx*0.85+dir*0.55,dy=fy;
+      const len=Math.hypot(dx,dy)||1;
+      ball.x=p.x+dx/len*(PLAYER_RADIUS+BALL_RADIUS+3);
+      ball.y=p.y+dy/len*(PLAYER_RADIUS+BALL_RADIUS+3);
+      ball.vx=dx/len*340;ball.vy=dy/len*340;
+    }
+    function updateKeeper(keeper,side){
+      const b=fieldBounds(),cy=(b.top+b.bottom)/2;
+      const targetY=Math.max(cy-GOAL_HEIGHT*.27,Math.min(cy+GOAL_HEIGHT*.27,ball.y));
+      // Қақпашы допқа баяуырақ ығысады және қақпаның тар бөлігін ғана қорғайды.
+      keeper.y+=(targetY-keeper.y)*.065;
+      keeper.x=side===1?b.left+17:b.right-17;
+      const close=side===1?ball.x<b.left+54:ball.x>b.right-54;
+      if(close&&Math.abs(ball.y-keeper.y)<GOAL_HEIGHT*.25&&Math.hypot(ball.x-keeper.x,ball.y-keeper.y)<24){
+        const dir=side===1?1:-1;
+        ball.x=keeper.x+dir*23;
+        ball.vx=dir*Math.max(220,Math.abs(ball.vx)*.55);
+        ball.vy+=(ball.y-keeper.y)*.8;
+      }
+    }
+    function tryTackle(p,opponents,input,wasPressed){
+      if(!input.tackle||wasPressed)return;let target=null,best=Infinity;
+      opponents.forEach(o=>{const d=Math.hypot(o.x-p.x,o.y-p.y);if(d<best){best=d;target=o;}});
+      if(target&&best<PLAYER_RADIUS*3.7&&Math.hypot(ball.x-target.x,ball.y-target.y)<PLAYER_RADIUS+BALL_RADIUS+35){
+        const dx=p.x-target.x,dy=p.y-target.y,len=Math.hypot(dx,dy)||1;ball.x=p.x+dx/len*30;ball.y=p.y+dy/len*30;ball.vx=dx/len*235;ball.vy=dy/len*235;
+      }
+    }
+    function updateBallDribble(){[p1,p2].forEach(p=>{const d=Math.hypot(ball.x-p.x,ball.y-p.y);if(d<PLAYER_RADIUS+BALL_RADIUS+5&&Math.hypot(ball.vx,ball.vy)<75){const fx=p.facing?.x||1,fy=p.facing?.y||0;ball.x+=(p.x+fx*(PLAYER_RADIUS+BALL_RADIUS)-ball.x)*.25;ball.y+=(p.y+fy*(PLAYER_RADIUS+BALL_RADIUS)-ball.y)*.25;ball.vx*=.5;ball.vy*=.5;}});}
+    function playerCollision(a,b){const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,min=PLAYER_RADIUS*1.8;if(d<min){const o=(min-d)/2,nx=dx/d,ny=dy/d;a.x-=nx*o;a.y-=ny*o;b.x+=nx*o;b.y+=ny*o;}}
+    function flashGoal(){const el=document.getElementById('goalFlash');el.style.opacity=1;setTimeout(()=>el.style.opacity=0,800);}
+    function overallResultHtml(){let w=roundWins[0]===roundWins[1]?(totalGoals[0]===totalGoals[1]?'Тең ойын!':`Ойыншы ${totalGoals[0]>totalGoals[1]?1:2} жеңді!`):`Ойыншы ${roundWins[0]>roundWins[1]?1:2} чемпион болды!`;return `<div class="bannerTitle">ОЙЫН АЯҚТАЛДЫ</div><div class="bannerSub">Раундтар: ${roundWins[0]} - ${roundWins[1]}</div><div class="bannerSub">${w}</div><button class="bannerBtn" onclick="window.returnToGameSelect()">ОЙЫН ТАҢДАУ</button>`;}
+    function checkRoundEnd(){const target=ROUND_TARGETS[currentRoundIndex];if(score1<target&&score2<target)return;const winner=score1>=target?1:2;roundWins[winner-1]++;transitioning=true;if(currentRoundIndex>=ROUND_TARGETS.length-1){showRoundBanner(overallResultHtml(),{interactive:true});matchOver=true;}else{showRoundBanner(`<div class="bannerTitle">${currentRoundIndex+1}-РАУНД АЯҚТАЛДЫ</div><div class="bannerSub">Ойыншы ${winner} жеңді! (${score1}:${score2})</div><div class="bannerSub">Келесі раунд дайындалуда...</div>`);setTimeout(()=>{currentRoundIndex++;score1=score2=0;updateScoreboard();resetPositions();transitioning=false;hideRoundBanner();},2400);}}
+    function updateBall(){
+      ball.x+=ball.vx/60;ball.y+=ball.vy/60;ball.vx*=BALL_FRICTION;ball.vy*=BALL_FRICTION;
+      const b=fieldBounds(),cy=(b.top+b.bottom)/2,gt=cy-GOAL_HEIGHT/2,gb=cy+GOAL_HEIGHT/2;
+      if(ball.y<b.top+BALL_RADIUS){ball.y=b.top+BALL_RADIUS;ball.vy*=-.68;}if(ball.y>b.bottom-BALL_RADIUS){ball.y=b.bottom-BALL_RADIUS;ball.vy*=-.68;}
+      if(ball.x<b.left){if(ball.y>gt&&ball.y<gb){score2++;totalGoals[1]++;flashGoal();resetPositions();updateScoreboard();checkRoundEnd();}else{ball.x=b.left+BALL_RADIUS;ball.vx*=-.68;}}
+      if(ball.x>b.right){if(ball.y>gt&&ball.y<gb){score1++;totalGoals[0]++;flashGoal();resetPositions();updateScoreboard();checkRoundEnd();}else{ball.x=b.right-BALL_RADIUS;ball.vx*=-.68;}}
+    }
+    function drawPlayer(p,label){
+      const x=Math.round(p.x),y=Math.round(p.y),blue=p.color==='#3b82f6';
+      ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(x-13,y+14,26,5);
+      ctx.fillStyle='#20212a';ctx.fillRect(x-10,y+11,9,6);ctx.fillRect(x+1,y+11,10,6);
+      ctx.fillStyle=blue?'#102d69':'#711d25';ctx.fillRect(x-10,y-3,20,12);
+      ctx.fillStyle=p.keeper?'#f4c542':blue?'#2878e8':'#d93636';ctx.fillRect(x-11,y-19,22,17);
+      ctx.fillStyle='#efc19a';ctx.fillRect(x-15,y-16,5,14);ctx.fillRect(x+10,y-16,5,14);
+      if(p.keeper){ctx.fillStyle='#ffe28a';ctx.fillRect(x-18,y-9,7,8);ctx.fillRect(x+11,y-9,7,8);}
+      ctx.fillStyle='#f2c69f';ctx.fillRect(x-8,y-36,16,15);ctx.fillStyle=blue?'#e7c84c':'#29232a';ctx.fillRect(x-9,y-38,18,6);
+      ctx.fillStyle='#171717';ctx.fillRect(x+(p.facing?.x>=0?2:-5),y-30,3,3);
+      ctx.fillStyle='#fff';ctx.font='bold 8px Arial';ctx.textAlign='center';ctx.fillText(p.keeper?'GK':label,x,y-7);
+    }
+    function drawGoal(x,y){const h=GOAL_HEIGHT,w=18;ctx.fillStyle='rgba(220,235,240,.12)';ctx.fillRect(x-w/2,y-h/2,w,h);ctx.strokeStyle='#e4edf0';ctx.lineWidth=4;ctx.strokeRect(x-w/2,y-h/2,w,h);ctx.strokeStyle='rgba(255,255,255,.4)';ctx.lineWidth=1;for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(x-w/2,y-h/2+i*h/5);ctx.lineTo(x+w/2,y-h/2+i*h/5);ctx.stroke();}}
+    function drawField(){
+      const b=fieldBounds(),cy=(b.top+b.bottom)/2;ctx.fillStyle='#080b10';ctx.fillRect(0,0,canvas.width,canvas.height);
+      const crowdY=Math.max(4,b.top-39);ctx.fillStyle='#343943';ctx.fillRect(b.left,crowdY,b.width,36);const colors=['#e84c3d','#f4c542','#3e9be8','#eee','#42b86b','#d66ad2'];
+      for(let i=0;i<b.width/9;i++){let x=b.left+4+i*9;ctx.fillStyle=colors[(i*7)%colors.length];ctx.fillRect(x,crowdY+5+(i%3)*2,6,10);ctx.fillStyle='#e7b58e';ctx.fillRect(x+1,crowdY+1+(i%3)*2,4,5);}
+      ctx.fillStyle='#168c36';ctx.fillRect(b.left,b.top,b.width,b.height);for(let i=0;i<10;i++){ctx.fillStyle=i%2?'rgba(0,55,12,.08)':'rgba(180,255,150,.06)';ctx.fillRect(b.left,b.top+i*b.height/10,b.width,b.height/10);}
+      ctx.strokeStyle='rgba(255,255,255,.94)';ctx.lineWidth=3;ctx.strokeRect(b.left+2,b.top+2,b.width-4,b.height-4);ctx.beginPath();ctx.moveTo((b.left+b.right)/2,b.top);ctx.lineTo((b.left+b.right)/2,b.bottom);ctx.stroke();ctx.beginPath();ctx.arc(canvas.width/2,cy,Math.min(60,b.height*.18),0,Math.PI*2);ctx.stroke();
+      const bw=b.width*.17,bh=b.height*.52;ctx.strokeRect(b.left+2,cy-bh/2,bw,bh);ctx.strokeRect(b.right-bw-2,cy-bh/2,bw,bh);drawGoal(b.left+1,cy);drawGoal(b.right-1,cy);
+    }
+    function draw(){drawField();drawPlayer(g1,'GK');drawPlayer(g2,'GK');drawPlayer(p1,'1');drawPlayer(p2,'2');ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(ball.x+2,ball.y+6,12,5,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(ball.x,ball.y,BALL_RADIUS,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#222';for(let i=0;i<5;i++){const a=-Math.PI/2+i*Math.PI*2/5;ctx.beginPath();ctx.arc(ball.x+Math.cos(a)*6.5,ball.y+Math.sin(a)*6.5,2.6,0,Math.PI*2);ctx.fill();}}
+    function loop(){if(matchOver)return;if(transitioning){draw();requestAnimationFrame(loop);return;}const now=performance.now();updatePlayer(p1,input1,now);updatePlayer(p2,input2,now);updateKeeper(g1,1);updateKeeper(g2,2);playerCollision(p1,p2);processShot(p1,input1,shot1,now);processShot(p2,input2,shot2,now);tryPass(p1,input1,lastPass1,1);tryPass(p2,input2,lastPass2,2);tryTackle(p1,[p2,g2],input1,lastTackle1);tryTackle(p2,[p1,g1],input2,lastTackle2);lastPass1=!!input1.pass;lastPass2=!!input2.pass;lastTackle1=!!input1.tackle;lastTackle2=!!input2.tackle;updateBallDribble();updateBall();draw();requestAnimationFrame(loop);}
+    resetPositions();updateScoreboard();requestAnimationFrame(loop);
+  }
+
+  /* =====================================================
+     =================== MORTALCOMBAT ====================
+     ===================================================== */
+  function startCombat() {
+    resize();
+
+    const FIGHTER_RADIUS = 32, MOVE_SPEED = 180;
+    const PUNCH_RANGE = 95, KICK_RANGE_C = 115;
+    const PUNCH_DMG = 8, KICK_DMG = 14, BLOCK_REDUCTION = 0.75;
+    const ATTACK_COOLDOWN = 380;
+
+    const f1 = { x: 0, hp: 100, facing: 1, lastPunch: false, lastKick: false, cooldownUntil: 0, hitFlash: 0, color: "#3b82f6" };
+    const f2 = { x: 0, hp: 100, facing: -1, lastPunch: false, lastKick: false, cooldownUntil: 0, hitFlash: 0, color: "#ef4444" };
+    let combatOver = false;
+
+    function resetFighters() {
+      const b = fieldBounds();
+      f1.x = b.left + 100; f1.hp = 100; f1.facing = 1;
+      f2.x = b.right - 100; f2.hp = 100; f2.facing = -1;
+      updateHpBars();
+    }
+    resetFighters();
+
+    function updateHpBars() {
+      document.getElementById("hp1").style.width = Math.max(0, f1.hp) + "%";
+      document.getElementById("hp2").style.width = Math.max(0, f2.hp) + "%";
+    }
+
+    function groundY() {
+      const b = fieldBounds();
+      return b.bottom - FIGHTER_RADIUS;
+    }
+
+    function updateFighter(f, input, opponent) {
+      f.x += (input.dx || 0) * MOVE_SPEED / 60;
+      const b = fieldBounds();
+      f.x = Math.max(b.left + FIGHTER_RADIUS, Math.min(b.right - FIGHTER_RADIUS, f.x));
+      f.facing = opponent.x >= f.x ? 1 : -1;
+      f.isBlocking = !!input.block;
+      if (f.hitFlash > 0) f.hitFlash--;
+    }
+
+    function applyDamage(target, dmg) {
+      const actual = target.isBlocking ? dmg * (1 - BLOCK_REDUCTION) : dmg;
+      target.hp = Math.max(0, target.hp - actual);
+      target.hitFlash = 10;
+      updateHpBars();
+      if (target.hp <= 0 && !combatOver) {
+        combatOver = true;
+        const winner = target === f1 ? 2 : 1;
+        showRoundBanner(`<div class="bannerTitle">K.O.!</div>
+          <div class="bannerSub">Ойыншы ${winner} жеңді!</div>
+          <button class="bannerBtn" onclick="window.returnToGameSelect()">ОЙЫН ТАҢДАУ</button>`, { interactive: true });
+      }
+    }
+
+    function tryAttack(f, input, opponent, now) {
+      if (now < f.cooldownUntil) { f.lastPunch = input.punch; f.lastKick = input.kick; return; }
+      const dist = Math.abs(opponent.x - f.x);
+      if (input.punch && !f.lastPunch && dist <= PUNCH_RANGE) {
+        applyDamage(opponent, PUNCH_DMG);
+        f.cooldownUntil = now + ATTACK_COOLDOWN;
+      } else if (input.kick && !f.lastKick && dist <= KICK_RANGE_C) {
+        applyDamage(opponent, KICK_DMG);
+        f.cooldownUntil = now + ATTACK_COOLDOWN + 150;
+      }
+      f.lastPunch = input.punch; f.lastKick = input.kick;
+    }
+
+    function drawArena() {
+      const b = fieldBounds();
+      ctx.fillStyle = "#1a1a2e";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 2;
+      ctx.strokeRect(b.left, b.top, b.right - b.left, b.bottom - b.top);
+      const gy = groundY() + FIGHTER_RADIUS;
+      ctx.beginPath(); ctx.moveTo(b.left, gy); ctx.lineTo(b.right, gy);
+      ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 4; ctx.stroke();
+    }
+
+    function drawFighter(f) {
+      const y = groundY();
+      ctx.beginPath(); ctx.arc(f.x, y, FIGHTER_RADIUS, 0, Math.PI * 2);
+      ctx.fillStyle = f.hitFlash > 0 ? "#ffffff" : f.color;
+      ctx.fill();
+      ctx.strokeStyle = f.isBlocking ? "#4ade80" : "#fff";
+      ctx.lineWidth = f.isBlocking ? 5 : 2;
+      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(f.x, y);
+      ctx.lineTo(f.x + f.facing * (FIGHTER_RADIUS + 14), y);
+      ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 3; ctx.stroke();
+    }
+
+    function draw() {
+      drawArena();
+      drawFighter(f1);
+      drawFighter(f2);
+    }
+
+    function loop() {
+      if (combatOver) return;
+      const now = performance.now();
+      updateFighter(f1, input1, f2);
+      updateFighter(f2, input2, f1);
+      tryAttack(f1, input1, f2, now);
+      tryAttack(f2, input2, f1, now);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  }
+}
+
+/* =========================================================
+   =================== GAMEPAD MODE ========================
+   ========================================================= */
+let gpChannel = null;
+let myRole = null;
+let gpHostCode = null;
+let gpChosenGame = null;
+let controlsShown = false;
+
+const joinScreen = document.getElementById("joinScreen");
+const waitingScreen = document.getElementById("waitingScreen");
+const padScreen = document.getElementById("padScreen");
+const joinStatus = document.getElementById("joinStatus");
+const codeInput = document.getElementById("codeInput");
+const roleLabel = document.getElementById("roleLabel");
+const waitingRoleLabel = document.getElementById("waitingRoleLabel");
+
+document.getElementById("joinBtn").addEventListener("click", joinGame);
+codeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") joinGame(); });
+
+async function joinGame() {
+  if (!supabaseClient) {
+    joinStatus.textContent = "Supabase қосылмады — supabase-config мәндерін тексер немесе интернетті тексер";
+    return;
+  }
+  const code = codeInput.value.trim().toUpperCase();
+  if (code.length < 4) { joinStatus.textContent = "Кодты толық жаз"; return; }
+  gpHostCode = code;
+  joinStatus.textContent = "Қосылуда...";
+
+  gpChannel = supabaseClient.channel(`webps-${gpHostCode}`, { config: { presence: { key: Math.random().toString(36).slice(2) } } });
+
+  gpChannel.on("presence", { event: "sync" }, () => {
+    const state = gpChannel.presenceState();
+    const roles = Object.values(state).flat().map((p) => p.role);
+    if (myRole && roles.includes(myRole)) return;
+    if (!roles.includes("player1")) myRole = "player1";
+    else if (!roles.includes("player2")) myRole = "player2";
+    else { joinStatus.textContent = "Орын жоқ — екі ойыншы да қосылған"; return; }
+    gpChannel.track({ role: myRole });
+    enterWaiting();
+  });
+
+  gpChannel.on("broadcast", { event: "gameSelect" }, ({ payload }) => {
+    gpChosenGame = payload.game;
+    showControlsFor(gpChosenGame);
+  });
+  gpChannel.on("broadcast", { event: "gameReset" }, () => {
+    gpChosenGame = null;
+    btnShoot = btnPass = btnSprint = btnTackle = false;
+    btnPunch = btnKick = btnBlock = false;
+    stickEnd();
+    padScreen.style.display = "none";
+    waitingScreen.style.display = "flex";
+  });
+
+  gpChannel.subscribe((status) => {
+    console.log("[GAMEPAD] channel status:", status);
+    if (status === "SUBSCRIBED") gpChannel.track({ role: "pending" });
+    else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") joinStatus.textContent = "Байланыс қатесі, қайта көр";
+  });
+}
+
+function enterWaiting() {
+  joinScreen.style.display = "none";
+  waitingScreen.style.display = "flex";
+  const label = myRole === "player1" ? "Ойыншы 1" : "Ойыншы 2";
+  waitingRoleLabel.textContent = label;
+  roleLabel.textContent = label;
+}
+
+function showControlsFor(game) {
+  waitingScreen.style.display = "none";
+  padScreen.style.display = "block";
+  const isCombat = game === "mortalcombat";
+  document.getElementById("controlsWebPS").style.display = isCombat ? "none" : "grid";
+  document.getElementById("controlsCombat").style.display = isCombat ? "grid" : "none";
+  document.getElementById("btnSprint").style.display = isCombat ? "none" : "flex";
+  document.getElementById("btnTackle").style.display = isCombat ? "none" : "flex";
+  document.getElementById("btnBlock").style.display = isCombat ? "flex" : "none";
+  if (!controlsShown) {
+    controlsShown = true;
+    startInputLoop();
+  }
+}
+
+const joystickZone = document.getElementById("joystickZone");
+const stickBase = document.getElementById("stickBase");
+const stickKnob = document.getElementById("stickKnob");
+
+let stickActive = false, stickCenter = { x: 0, y: 0 }, stickVec = { x: 0, y: 0 };
+const MAX_RADIUS = 65;
+
+function stickStart(x, y) {
+  stickActive = true; stickCenter = { x, y };
+  stickBase.style.left = (x - 75) + "px"; stickBase.style.top = (y - 75) + "px"; stickBase.style.display = "block";
+}
+function stickMove(x, y) {
+  if (!stickActive) return;
+  let dx = x - stickCenter.x, dy = y - stickCenter.y;
+  const dist = Math.min(Math.hypot(dx, dy), MAX_RADIUS);
+  const angle = Math.atan2(dy, dx);
+  const kx = Math.cos(angle) * dist, ky = Math.sin(angle) * dist;
+  stickKnob.style.left = (43 + kx) + "px"; stickKnob.style.top = (43 + ky) + "px";
+  stickVec = { x: kx / MAX_RADIUS, y: ky / MAX_RADIUS };
+}
+function stickEnd() {
+  stickActive = false; stickBase.style.display = "none";
+  stickKnob.style.left = "43px"; stickKnob.style.top = "43px"; stickVec = { x: 0, y: 0 };
+}
+
+// Бір саусақ джойстикті басқарады. Pointer capture саусақ аймақтан шығып кетсе де
+// қозғалысты жоғалтпайды (Android/Chrome үшін маңызды).
+let joystickPointerId = null;
+joystickZone.addEventListener("pointerdown", (e) => {
+  if (joystickPointerId !== null) return;
+  joystickPointerId = e.pointerId;
+  joystickZone.setPointerCapture(e.pointerId);
+  stickStart(e.clientX, e.clientY);
+  e.preventDefault();
+});
+joystickZone.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== joystickPointerId) return;
+  stickMove(e.clientX, e.clientY);
+  e.preventDefault();
+});
+function endJoystickPointer(e) {
+  if (e.pointerId !== joystickPointerId) return;
+  joystickPointerId = null;
+  stickEnd();
+}
+joystickZone.addEventListener("pointerup", endJoystickPointer);
+joystickZone.addEventListener("pointercancel", endJoystickPointer);
+joystickZone.addEventListener("lostpointercapture", () => {
+  joystickPointerId = null;
+  stickEnd();
+});
+
+let btnShoot = false, btnPass = false, btnSprint = false, btnTackle = false;
+let btnPunch = false, btnKick = false, btnBlock = false;
+
+function bindBtn(id, setter) {
+  const el = document.getElementById(id);
+  let activePointer = null;
+  const on = (e) => {
+    if (activePointer !== null) return;
+    activePointer = e.pointerId;
+    if (el.setPointerCapture) el.setPointerCapture(e.pointerId);
+    setter(true);
+    el.classList.add("pressed");
+    e.preventDefault();
+  };
+  const off = (e) => {
+    if (e && activePointer !== null && e.pointerId !== activePointer) return;
+    activePointer = null;
+    setter(false);
+    el.classList.remove("pressed");
+  };
+  el.addEventListener("pointerdown", on);
+  el.addEventListener("pointerup", off);
+  el.addEventListener("pointercancel", off);
+  el.addEventListener("lostpointercapture", () => off());
+}
+bindBtn("btnShoot", (v) => (btnShoot = v));
+bindBtn("btnPass", (v) => (btnPass = v));
+bindBtn("btnSprint", (v) => (btnSprint = v));
+bindBtn("btnTackle", (v) => (btnTackle = v));
+bindBtn("btnPunch", (v) => (btnPunch = v));
+bindBtn("btnKick", (v) => (btnKick = v));
+bindBtn("btnBlock", (v) => (btnBlock = v));
+
+function startInputLoop() {
+  const debugPad = document.getElementById("debugPad");
+  let sendCount = 0;
+  setInterval(() => {
+    if (debugPad) debugPad.textContent = `dx:${stickVec.x.toFixed(2)} dy:${stickVec.y.toFixed(2)}`;
+    if (!gpChannel) return;
+    gpChannel.send({
+      type: "broadcast", event: "input",
+      payload: { role: myRole, dx: stickVec.x, dy: stickVec.y, shoot: btnShoot, pass: btnPass, sprint: btnSprint, tackle: btnTackle, punch: btnPunch, kick: btnKick, block: btnBlock }
+    }).then((res) => { sendCount++; if (sendCount % 25 === 0) console.log("[GAMEPAD] send result:", res, "count:", sendCount); });
+  }, 40);
+}
+
+// ===== URL арқылы режимді автоматты бастау (?mode=display | ?mode=gamepad) =====
+// initDisplay/joinGame осы сәтте әлдеқашан анықталған, сондықтан қауіпсіз
+(function () {
+  const params = new URLSearchParams(location.search);
+  const urlMode = params.get("mode");
+  if (urlMode === "display" || urlMode === "gamepad") {
+    startMode(urlMode);
+  }
+})();
+</script>
+</body>
+</html>
